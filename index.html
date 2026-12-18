@@ -14,17 +14,17 @@
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(160deg,#cfe3df,#e7efe2);color:var(--ink);min-height:100vh}
 .app{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;align-items:flex-start;padding:10px}
 #board{width:var(--bs);height:var(--bs);display:grid;grid-template-columns:repeat(11,1fr);grid-template-rows:repeat(11,1fr);background:var(--ink);gap:1px;border:3px solid var(--ink);border-radius:6px;box-shadow:0 8px 30px rgba(0,0,0,.25);flex:0 0 auto}
-.tile{background:var(--board);position:relative;display:flex;overflow:hidden;cursor:pointer;font-size:max(6px,calc(var(--tile)*0.15));line-height:1.08;text-align:center}
+.tile{background:var(--board);position:relative;display:flex;overflow:hidden;cursor:pointer;font-size:max(9px,calc(var(--tile)*0.16));line-height:1.08;text-align:center}
 .tile:hover{filter:brightness(.96)}
 .side-b{flex-direction:column}.side-t{flex-direction:column-reverse}.side-l{flex-direction:row-reverse}.side-r{flex-direction:row}
-.bar{flex:0 0 24%;display:flex;align-items:center;justify-content:center;font-size:.95em;color:#fff;font-weight:700;border:0 solid var(--ink)}
+.bar{flex:0 0 22%;display:flex;align-items:center;justify-content:center;font-size:.95em;color:#fff;font-weight:700;border:0 solid var(--ink)}
 .side-b .bar{border-bottom-width:1px}.side-t .bar{border-top-width:1px}.side-l .bar{border-left-width:1px}.side-r .bar{border-right-width:1px}
 .tb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1px;min-width:0;min-height:0;gap:1px}
-.tb .name{font-weight:650;overflow-wrap:anywhere}
+.tb .name{font-weight:650;font-size:max(9px,calc(1em * var(--fit,1)));overflow-wrap:normal;word-break:normal;-webkit-hyphens:auto;hyphens:auto;text-wrap:balance}
 .tb .icon{font-size:1.6em;line-height:1}
-.tb .price{opacity:.7;font-size:.92em}
+.tb .price{opacity:.75;font-size:max(9px,1em);font-variant-numeric:tabular-nums}
 .corner .tb .icon{font-size:2.1em}
-.corner .tb .name{font-size:1.05em}
+.corner .tb .name{font-size:max(9px,calc(1.05em * var(--fit,1)))}
 .tile.home .tb .name{font-weight:800;color:#1d4ed8}
 .mort .tb{opacity:.45;background:repeating-linear-gradient(45deg,transparent 0 4px,rgba(0,0,0,.08) 4px 8px)}
 .tokens{position:absolute;left:0;right:0;bottom:1px;display:flex;flex-wrap:wrap;justify-content:center;gap:1px;pointer-events:none}
@@ -81,6 +81,16 @@ table.rent td:last-child{text-align:right;font-weight:650}
 .setup-row select{font:inherit;padding:7px;border-radius:7px;border:1px solid #bbb}
 .flavor{font-style:italic;opacity:.8;margin:4px 0 8px}
 .foot{font-size:11px;opacity:.6;text-align:center;padding:6px}
+.taphint{display:none}
+/* Small boards (phones, short windows): names can't be read at this size, so squares show color, icon and price; tap a square for its full card. */
+@media (max-width:600px),(max-height:650px){
+  .tile{font-size:max(9px,calc(var(--tile)*0.26))}
+  .side-b .tb .name,.side-t .tb .name,.side-l .tb .name,.side-r .tb .name,.corner .tb .name{display:none}
+  .tb .price{font-size:max(9px,.85em);opacity:.85;font-weight:600}
+  .tb .icon{font-size:1.35em}
+  .corner .tb .icon{font-size:2.4em}
+  .taphint{display:block;font-size:12px;font-weight:600;color:var(--ink);background:rgba(255,252,240,.85);border-radius:999px;padding:3px 10px;margin-top:calc(var(--bs)*0.03)}
+}
 @media (min-width:1150px){.side{max-height:var(--bs)} #log{max-height:none;flex:1}}
 </style>
 </head>
@@ -592,7 +602,7 @@ function render(){
 }
 function renderCenter(){
   const c=document.getElementById('center');
-  let h=`<div class="parksign"><div class="title">ROCKLAND<br>TYCOON</div><div class="sub">Rockland County, NY</div></div>`;
+  let h=`<div class="parksign"><div class="title">ROCKLAND<br>TYCOON</div><div class="sub">Rockland County, NY</div></div><div class="taphint">Tap any square to see its card</div>`;
   if(!S){ c.innerHTML=h+`<div class="infobox"><button class="btn" onclick="showSetup()">Start a game</button></div>`; return; }
   h+='<div class="infobox">';
   const p=cur(), F='⚀⚁⚂⚃⚄⚅';
@@ -747,7 +757,25 @@ function continueSaved(){
 }
 
 /* ===================== START ===================== */
-buildBoard(); render(); showSetup();
+/* Shrink only the long town names so whole words fit their square (no mid-word splits). */
+let fitCanvas;
+function fitNames(){
+  const ctx=(fitCanvas||(fitCanvas=document.createElement('canvas'))).getContext('2d');
+  const fam=getComputedStyle(document.body).fontFamily;
+  const fits=SPACES.map((s,i)=>{
+    const t=document.getElementById('t'+i); if(!t) return 1;
+    const side=sideOf(i), hasBar=s.type==='prop';
+    const w=t.clientWidth*((hasBar&&(side==='l'||side==='r'))?0.78:1)-4;
+    const px=parseFloat(getComputedStyle(t).fontSize)*(side?1:1.05);
+    ctx.font=`650 ${px}px ${fam}`;
+    const longest=Math.max(...(s.short||s.name).split(/\s+/).map(word=>ctx.measureText(word).width));
+    return Math.min(1,w/longest);
+  });
+  fits.forEach((f,i)=>{ const t=document.getElementById('t'+i); if(t) t.style.setProperty('--fit',f.toFixed(3)); });
+}
+let fitQueued=false;
+addEventListener('resize',()=>{ if(fitQueued) return; fitQueued=true; requestAnimationFrame(()=>{ fitQueued=false; fitNames(); }); });
+buildBoard(); render(); fitNames(); showSetup();
 </script>
 </body>
 </html>
