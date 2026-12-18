@@ -87,6 +87,31 @@ table.rent td:last-child{text-align:right;font-weight:700;font-variant-numeric:t
 .setup-row select{font:inherit;padding:7px;border-radius:7px;border:1px solid #bbb}
 .flavor{font-style:italic;opacity:.8;margin:4px 0 8px}
 .foot{font-size:11px;opacity:.6;text-align:center;padding:6px}
+/* Turn bar: slim strip along the bottom of the scene */
+.hud{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px 14px;background:#fffcf0;border-radius:12px;padding:8px 12px;box-shadow:0 4px 14px rgba(0,0,0,.22);text-align:left}
+.hud .dice{font-size:max(30px,calc(var(--bs)*0.058));letter-spacing:.04em}
+.hud .turn{display:flex;align-items:center;gap:6px;font-size:max(14px,calc(var(--bs)*0.022));font-variant-numeric:tabular-nums}
+.hud .who{width:1.7em;height:1.7em;flex:none;border-radius:50%;border:2px solid;background:#fff;display:grid;place-items:center;font-size:.85em}
+.hud .msg{font-size:max(13px,calc(var(--bs)*0.02));line-height:1.25;max-width:none;text-wrap:pretty}
+.hud .actions{max-width:min(300px,calc(var(--bs)*0.4));justify-content:flex-end}
+/* Moments layer: cards and celebrations, above the scene, never blocks clicks */
+#fx{grid-row:2/11;grid-column:2/11;display:grid;place-items:center;pointer-events:none;z-index:3;min-width:0;min-height:0;padding-bottom:calc(var(--bs)*0.07)}
+#fx>*{grid-area:1/1}
+.fxcard{pointer-events:auto;cursor:pointer;width:min(80%,330px);background:#fffcf0;border:3px solid #5a3920;border-radius:10px;overflow:hidden;box-shadow:0 12px 28px rgba(31,42,46,.38);text-align:center}
+.fxcard b{display:block;background:#5a3920;color:#f2d98a;font:700 17px/1.2 'Zilla Slab',Georgia,serif;padding:6px 10px}
+.fxcard p{margin:0;padding:12px 14px 14px;font-size:16px;line-height:1.35;text-wrap:balance}
+.deed{width:min(66%,230px)}
+.deedin{position:relative;transform-style:preserve-3d}
+.deedface{background:#fffcf0;border-radius:10px;overflow:hidden;box-shadow:0 12px 28px rgba(31,42,46,.38);text-align:center;-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.deedface b{display:block;color:#fff;font:700 20px/1.15 'Zilla Slab',Georgia,serif;padding:10px}
+.deedface p{margin:0;padding:10px 14px 12px;font-size:15px;line-height:1.4}
+.deedface strong{display:block;font-size:17px}
+.deedback{position:absolute;inset:0;transform:rotateY(180deg);display:grid;place-items:center;background:#5a3920;border:3px solid #f2d98a;color:#f2d98a;font:700 22px/1 'Zilla Slab',Georgia,serif}
+.fxbanner{width:100%;padding:14px 12px;text-align:center;color:#fff;box-shadow:0 8px 22px rgba(31,42,46,.35)}
+.fxbanner.dark{color:var(--ink)}
+.fxbanner b{display:block;font:700 max(22px,calc(var(--bs)*0.046))/1.1 'Zilla Slab',Georgia,serif}
+.fxbanner span{font-size:max(14px,calc(var(--bs)*0.022));font-weight:600}
+.fxcash{position:fixed;left:0;top:0;z-index:9;pointer-events:none;background:#2e6b45;color:#fff;font-weight:700;font-size:18px;line-height:1;padding:7px 11px;border-radius:999px;box-shadow:0 6px 16px rgba(31,42,46,.35)}
 .taphint{display:none}
 /* Small boards (phones, short windows): names can't be read at this size, so squares show color, icon and price; tap a square for its full card. */
 @media (max-width:600px),(max-height:650px){
@@ -95,7 +120,14 @@ table.rent td:last-child{text-align:right;font-weight:700;font-variant-numeric:t
   .tb .price{font-size:max(9px,.85em);opacity:.85;font-weight:600}
   .tb .icon{font-size:1.35em}
   .corner .tb .icon{font-size:2.4em}
-  .taphint{display:block;font-size:12px;font-weight:600;color:var(--ink);background:rgba(255,252,240,.85);border-radius:999px;padding:3px 10px;margin-top:calc(var(--bs)*0.03)}
+  .taphint{display:block;font-size:14px;font-weight:600;text-align:center}
+  .hud{grid-template-columns:auto minmax(0,1fr);padding:6px 8px;gap:4px 8px}
+  .hud .actions{grid-column:1/-1;max-width:none;justify-content:center}
+  .hud .actions .btn{font-size:14px;padding:.55em .7em}
+  #fx{padding-bottom:calc(var(--bs)*0.2)}
+  .fxcard p{font-size:15px;padding:8px 10px 10px}
+  .deedface b{font-size:18px;padding:7px}
+  .deedface p{padding:6px 10px 8px}
 }
 @media (min-width:1150px){.side{max-height:var(--bs)} #log{max-height:none;flex:1}}
 </style>
@@ -104,6 +136,7 @@ table.rent td:last-child{text-align:right;font-weight:700;font-variant-numeric:t
 <div class="app">
   <div id="board"></div>
   <div class="side">
+    <div class="taphint">Tap any square to see its card</div>
     <div class="panel"><h3>Players</h3><div id="players"></div></div>
     <div class="panel">
       <div class="menu">
@@ -261,7 +294,7 @@ function netWorth(pi){
 }
 
 function newGame(cfg){
-  clearTimeout(aiTimer); busy=false;
+  clearTimeout(aiTimer); busy=false; fxReset();
   S={
     players:cfg.map((c,i)=>({name:c.name,ai:c.ai,token:c.token||TOKENS[i],color:PCOLORS[i],money:1500,pos:0,inJail:false,jailTurns:0,jailCards:0,bankrupt:false})),
     own:SPACES.map(s=>buyable(s)?{owner:-1,houses:0,mort:false}:null),
@@ -286,13 +319,13 @@ async function walk(p,n){
   const delay=p.ai?90:130;
   for(let k=0;k<n;k++){
     p.pos=(p.pos+1)%40;
-    if(p.pos===0){ p.money+=200; log(`${p.name} passed Our Home and collects $200.`); }
+    if(p.pos===0){ p.money+=200; celebrateHome(p); log(`${p.name} passed Our Home and collects $200.`); }
     render(); await sleep(delay);
   }
   busy=false;
 }
 function moveTo(p,idx){
-  if(idx<p.pos){ p.money+=200; log(`${p.name} passed Our Home and collects $200.`); }
+  if(idx<p.pos){ p.money+=200; celebrateHome(p); log(`${p.name} passed Our Home and collects $200.`); }
   p.pos=idx;
 }
 function go(p,idx,opts){ moveTo(p,idx); land(opts); return true; }
@@ -361,7 +394,7 @@ function drawCard(type){
   const p=cur(), deck=S.decks[type], idx=deck.shift(); deck.push(idx);
   const card=(type==='chance'?CHANCE:CHEST)[idx];
   const title=type==='chance'?'Rockland Adventure':'Town Hall';
-  S.card={title,text:card.text};
+  S.card={title,text:card.text,from:p.pos};
   S.msg=`${p.name} drew a ${title} card.`;
   log(`${p.name} drew ${title}: “${card.text}”`);
   const moved=card.act(p);
@@ -406,15 +439,17 @@ function payDebts(){
 /* ===================== ACTIONS ===================== */
 function buy(){
   if(S.phase!=='buy'||busy) return;
-  const p=cur(), s=SPACES[p.pos];
-  p.money-=s.price; S.own[p.pos].owner=S.turn;
+  const p=cur(), i=p.pos, s=SPACES[i];
+  p.money-=s.price; S.own[i].owner=S.turn; S.card=null;
   S.msg=`${p.name} bought ${s.name} for ${$m(s.price)}.`; log('🏡 '+S.msg);
   if(s.group&&ownsGroup(S.turn,s.group)) log(`${p.name} now owns every ${GROUPS[s.group].name} property! Rent doubles and houses can be built.`);
   finish();
+  if(!p.ai) celebrateBuy(i,p);
+  if(s.group&&ownsGroup(S.turn,s.group)) celebrateGroup(s.group,p);
 }
 function pass(){
   if(S.phase!=='buy'||busy) return;
-  const p=cur(); S.msg=`${p.name} passed on ${SPACES[p.pos].name}.`; log(S.msg); finish();
+  const p=cur(); S.card=null; S.msg=`${p.name} passed on ${SPACES[p.pos].name}.`; log(S.msg); finish();
 }
 function payBail(){
   const p=cur(); if(S.phase!=='jail'||p.money<50) return;
@@ -496,7 +531,7 @@ function transfer(i,buyer,amt){
   const o=S.own[i], seller=o.owner;
   S.players[buyer].money-=amt; S.players[seller].money+=amt; o.owner=buyer;
   log(`🤝 ${S.players[buyer].name} bought ${SPACES[i].name} from ${S.players[seller].name} for ${$m(amt)}.`);
-  const g=SPACES[i].group; if(g&&ownsGroup(buyer,g)) log(`${S.players[buyer].name} now owns every ${GROUPS[g].name} property!`);
+  const g=SPACES[i].group; if(g&&ownsGroup(buyer,g)){ log(`${S.players[buyer].name} now owns every ${GROUPS[g].name} property!`); celebrateGroup(g,S.players[buyer]); }
 }
 function offerDialog(i){
   if(!canTradeNow()||cur().ai) return;
@@ -537,11 +572,14 @@ function aiTrade(p){
 function scheduleAI(){
   clearTimeout(aiTimer);
   if(!S||S.phase==='over'||busy) return;
-  if(cur().ai) aiTimer=setTimeout(aiStep,850);
+  if(!cur().ai) return;
+  const fresh=S.card&&S.card!==pacedCard; pacedCard=S.card;
+  aiTimer=setTimeout(aiStep,fresh?2400:850);
 }
 function aiStep(){
   if(!S||busy||S.phase==='over') return;
   const p=cur(); if(!p.ai) return;
+  if(fxBusy){ aiTimer=setTimeout(aiStep,250); return; }
   switch(S.phase){
     case 'jail':
       if(p.jailCards>0) useJailCard();
@@ -596,6 +634,7 @@ function buildBoard(){
     b.appendChild(d);
   });
   const c=document.createElement('div'); c.id='center'; b.appendChild(c);
+  const f=document.createElement('div'); f.id='fx'; f.setAttribute('aria-live','polite'); b.appendChild(f);
 }
 function tileHTML(i){
   const s=SPACES[i], o=S&&S.own[i];
@@ -626,14 +665,14 @@ function render(){
 }
 function renderCenter(){
   const c=document.getElementById('center');
-  let h=`<div class="parksign"><div class="title">ROCKLAND<br>TYCOON</div><div class="sub">Rockland County, NY</div></div><div class="taphint">Tap any square to see its card</div>`;
-  if(!S){ c.innerHTML=h+`<div class="infobox"><button class="btn" onclick="showSetup()">Start a game</button></div>`; return; }
-  h+='<div class="infobox">';
+  let h=`<div class="parksign"><div class="title">ROCKLAND<br>TYCOON</div><div class="sub">Rockland County, NY</div></div>`;
+  if(!S){ c._h=null; c.innerHTML=h+`<div class="infobox"><button class="btn" onclick="showSetup()">Start a game</button></div>`; return; }
+  h+='<div class="hud">';
   const p=cur(), F='⚀⚁⚂⚃⚄⚅';
   h+=`<div class="dice">${F[S.dice[0]-1]}${F[S.dice[1]-1]}</div>`;
-  if(S.phase!=='over') h+=`<div class="turn" style="color:${p.color}">${p.token} ${esc(p.name)}${p.ai?' (computer)':''} · ${$m(p.money)}</div>`;
-  if(S.card) h+=`<div class="card"><b>${S.card.title}</b>${S.card.text}</div>`;
-  h+=`<div class="msg">${esc(S.msg)}</div>`;
+  h+='<div>';
+  if(S.phase!=='over') h+=`<div class="turn"><span class="who" style="border-color:${p.color}">${p.token}</span>${esc(p.name)} · ${$m(p.money)}</div>`;
+  h+=`<div class="msg">${esc(S.msg)}</div></div>`;
   const human=!p.ai, dis=busy||!human?'disabled':'';
   let a='';
   switch(S.phase){
@@ -649,21 +688,117 @@ function renderCenter(){
   }
   if(human&&S.phase!=='over') a+=`<button class="btn alt" ${busy?'disabled':''} onclick="openManage(S.turn)">🏠 Manage</button>`;
   if(!human&&S.phase!=='over') a=`<div class="msg" style="opacity:.6">Computer is thinking…</div>`;
-  c.innerHTML=h+`<div class="actions">${a}</div></div>`;
+  setHTML(c,h+`<div class="actions">${a}</div></div>`);
+  syncCard();
 }
+/* Only touch the page when something changed, so walking tokens don't restart animations. */
+function setHTML(el,h){ if(el._h!==h){ el._h=h; el.innerHTML=h; } }
 function renderSide(){
   const pl=document.getElementById('players');
   if(!S){ pl.innerHTML='<div class="msg">No game yet.</div>'; document.getElementById('log').innerHTML=''; return; }
-  pl.innerHTML=S.players.map((p,i)=>{
+  setHTML(pl,S.players.map((p,i)=>{
     const sw=S.own.map((o,j)=>o&&o.owner===i?`<span class="sw" title="${SPACES[j].name}" style="background:${SPACES[j].group?GROUPS[SPACES[j].group].color:'#888'};${o.mort?'opacity:.35':''}"></span>`:'').join('');
     return `<div class="pcard ${i===S.turn&&S.phase!=='over'?'active':''} ${p.bankrupt?'out':''}" onclick="openManage(${i})">
       <div class="tk" style="border-color:${p.color}">${p.token}</div>
       <div class="info"><div><b>${esc(p.name)}</b>${p.ai?' 🤖':''}${p.inJail?' 🚔':''}${p.jailCards?` 🎟️×${p.jailCards}`:''}</div>
       <div class="money">${$m(p.money)}</div><div class="swatches">${sw}</div></div></div>`;
-  }).join('');
+  }).join(''));
   document.getElementById('log').innerHTML=S.log.map(t=>`<div>${esc(t)}</div>`).join('');
 }
 function update(){ render(); save(); scheduleAI(); }
+
+/* ===================== MOMENTS ===================== */
+/* Things come out of their square and go back to it. */
+const EASE='cubic-bezier(.16,1,.3,1)', LIGHT_GROUPS=['lblue','orange','yellow'];
+let fxGen=0, fxBusy=false, fxQ=Promise.resolve(), shownCard=null, cardEl=null, pacedCard=null;
+const fxLayer=()=>document.getElementById('fx');
+const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+function anim(el,frames,ms,easing=EASE){ return el.animate(frames,{duration:ms,easing,fill:'both'}); }
+function toTile(el,i){ // offset from an element's center to a square's center
+  const a=el.getBoundingClientRect(), t=document.getElementById('t'+i).getBoundingClientRect();
+  return [t.left+t.width/2-a.left-a.width/2, t.top+t.height/2-a.top-a.height/2];
+}
+function fxReset(){ fxGen++; fxBusy=false; fxQ=Promise.resolve(); shownCard=cardEl=pacedCard=null; fxLayer().innerHTML=''; }
+function fxPlay(fn){ // one at a time, and never hidden behind an open window
+  const g=fxGen;
+  fxQ=fxQ.then(async()=>{
+    while(g===fxGen&&document.getElementById('modal').classList.contains('show')) await sleep(200);
+    if(g!==fxGen) return;
+    fxBusy=true;
+    try{ await fn(); }catch(e){ console.error(e); }
+    if(g===fxGen) fxBusy=false;
+  });
+}
+function syncCard(){
+  if(S.card===shownCard) return;
+  if(cardEl){
+    const old=cardEl; cardEl=null; old.style.pointerEvents='none';
+    anim(old,{opacity:[1,0],transform:['none',calm()?'none':'translateY(14px)']},200,'ease-in');
+    setTimeout(()=>old.remove(),220);
+  }
+  shownCard=S.card;
+  if(!S.card) return;
+  fxLayer().querySelectorAll('.deed').forEach(d=>d.remove());
+  const el=document.createElement('div'); el.className='fxcard';
+  el.innerHTML=`<b>${S.card.title}</b><p>${S.card.text}</p>`;
+  el.onclick=()=>{ S.card=null; syncCard(); save(); };
+  fxLayer().appendChild(el); cardEl=el;
+  if(calm()||S.card.from==null){ anim(el,{opacity:[0,1]},200); return; }
+  const [x,y]=toTile(el,S.card.from);
+  anim(el,[{transform:`translate(${x}px,${y}px) scale(.18)`,opacity:.4},{transform:'none',opacity:1}],550);
+}
+function celebrateBuy(i,owner){
+  const s=SPACES[i], color=s.group?GROUPS[s.group].color:'#0f5e6e';
+  const rent=s.type==='prop'?`Rent starts at ${$m(s.rent[0])}`:s.type==='rail'?'Rent starts at $25':'Rent is 4× the dice';
+  fxPlay(async()=>{
+    const el=document.createElement('div'); el.className='deed';
+    el.innerHTML=`<div class="deedin"><div class="deedface"><b style="background:${color}">${s.name}</b><p><strong>Owner: ${esc(owner.name)}</strong>${rent}</p></div><div class="deedface deedback" aria-hidden="true">Deed</div></div>`;
+    fxLayer().appendChild(el);
+    const inner=el.firstChild;
+    if(calm()){ anim(el,{opacity:[0,1]},200); await sleep(1500); anim(el,{opacity:[1,0]},200); await sleep(210); el.remove(); return; }
+    const [x,y]=toTile(el,i), far=`perspective(900px) translate(${x}px,${y}px) scale(.2)`, near='perspective(900px) translate(0px,0px) scale(1)';
+    anim(inner,[{transform:far+' rotateY(180deg)'},{transform:near+' rotateY(0deg)'}],800,'cubic-bezier(.3,.7,.2,1)');
+    await sleep(1900);
+    anim(inner,[{transform:near+' rotateY(0deg)'},{transform:far+' rotateY(0deg)'}],380,'cubic-bezier(.5,0,.8,.4)');
+    anim(el,{opacity:[1,1,0]},380,'linear');
+    await sleep(390); el.remove();
+  });
+}
+function celebrateGroup(g,owner){
+  fxPlay(async()=>{
+    const el=document.createElement('div');
+    el.className='fxbanner'+(LIGHT_GROUPS.includes(g)?' dark':''); el.style.background=GROUPS[g].color;
+    el.innerHTML=`<b>${GROUPS[g].name} complete!</b><span>${esc(owner.name)} · rent doubles, houses unlocked</span>`;
+    fxLayer().appendChild(el);
+    anim(el,calm()?{opacity:[0,1]}:{clipPath:['inset(0 50%)','inset(0 0%)']},calm()?200:600);
+    groupMembers(g).forEach((j,k)=>{
+      const t=document.getElementById('t'+j);
+      t.animate({boxShadow:['inset 0 0 0 7px #facc15',`inset 0 0 0 3px ${owner.color}`]},{duration:1500,delay:calm()?0:k*140,easing:'ease-out'});
+    });
+    await sleep(2400);
+    anim(el,{opacity:[1,0]},220,'ease-in'); await sleep(230); el.remove();
+  });
+}
+function celebrateHome(p){
+  const chip=document.createElement('div'); chip.className='fxcash'; chip.textContent='+$200'; chip.setAttribute('aria-hidden','true');
+  document.body.appendChild(chip);
+  const c=chip.getBoundingClientRect(), h=document.getElementById('t0').getBoundingClientRect();
+  const at=r=>[r.left+r.width/2-c.width/2, r.top+r.height/2-c.height/2], [x,y]=at(h);
+  const card=document.querySelectorAll('#players .pcard')[S.players.indexOf(p)];
+  const m=card&&card.querySelector('.money').getBoundingClientRect();
+  const seen=m&&m.top>0&&m.bottom<innerHeight;
+  if(calm()||!seen){
+    anim(chip,[{transform:`translate(${x}px,${y}px)`,opacity:0},{transform:`translate(${x}px,${y-(calm()?0:30)}px)`,opacity:1,offset:.25},{transform:`translate(${x}px,${y-(calm()?0:40)}px)`,opacity:0}],1300);
+    setTimeout(()=>chip.remove(),1320); return;
+  }
+  const tx=m.left+6, ty=m.top+m.height/2-c.height/2;
+  anim(chip,[{transform:`translate(${x}px,${y}px) scale(.5)`,opacity:0,easing:EASE},{transform:`translate(${x}px,${y-26}px) scale(1.15)`,opacity:1,offset:.3,easing:'cubic-bezier(.6,0,.3,1)'},{transform:`translate(${tx}px,${ty}px) scale(.8)`,opacity:1,offset:.92},{transform:`translate(${tx}px,${ty}px) scale(.8)`,opacity:0}],1150,'linear');
+  setTimeout(()=>{
+    chip.remove();
+    const now=document.querySelectorAll('#players .pcard')[S.players.indexOf(p)];
+    if(now) now.querySelector('.money').animate({color:['#2e6b45','#2e6b45','#1f2a2e']},{duration:900});
+  },1150);
+}
 
 /* ===================== MODALS ===================== */
 function openModal(h){ document.getElementById('mbox').innerHTML=h; document.getElementById('modal').classList.add('show'); }
@@ -775,7 +910,7 @@ function save(){ try{ localStorage.setItem(SAVE_KEY,JSON.stringify(S)); }catch(e
 function loadSaved(){ try{ const t=localStorage.getItem(SAVE_KEY); return t?JSON.parse(t):null; }catch(e){ return null; } }
 function continueSaved(){
   const g=loadSaved(); if(!g) return;
-  closeModal(); S=g; busy=false;
+  closeModal(); clearTimeout(aiTimer); fxReset(); S=g; busy=false;
   if(S.phase==='debt'&&!S.debts.length) S.phase='end';
   update();
 }
