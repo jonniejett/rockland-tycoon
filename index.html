@@ -280,6 +280,11 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const $m=n=>'$'+Math.round(n).toLocaleString();
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cur=()=>S.players[S.turn];
+/* Wording: a player named "You" is spoken to ("You are", "Your"); everyone else is spoken about. */
+const isYou=p=>p.name.trim().toLowerCase()==='you';
+const v=(p,you,they)=>isYou(p)?you:they;          // v(p,'pay','pays')
+const mid=p=>isYou(p)?'you':p.name;               // name in the middle of a sentence
+const whose=p=>isYou(p)?'Your':`${p.name}’s`;     // start of a sentence
 const buyable=s=>s.type==='prop'||s.type==='rail'||s.type==='util';
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 function log(t){S.log.unshift(t); if(S.log.length>120)S.log.pop();}
@@ -308,7 +313,7 @@ function newGame(cfg){
 
 function startTurn(){
   const p=cur(); S.doubles=0; S.extraRoll=false; S.card=null; S.debts=[];
-  if(p.inJail){ S.phase='jail'; S.msg=`${p.name} is in jail. Pay $50, use a card, or try to roll doubles.`; }
+  if(p.inJail){ S.phase='jail'; S.msg=`${p.name} ${v(p,'are','is')} in jail. Pay $50, use a card, or try to roll doubles.`; }
   else { S.phase='roll'; S.msg=`${p.name}, roll the dice!`; }
   update();
 }
@@ -319,13 +324,13 @@ async function walk(p,n){
   const delay=p.ai?90:130;
   for(let k=0;k<n;k++){
     p.pos=(p.pos+1)%40;
-    if(p.pos===0){ p.money+=200; celebrateHome(p); log(`${p.name} passed Our Home and collects $200.`); }
+    if(p.pos===0){ p.money+=200; celebrateHome(p); log(`${p.name} passed Our Home and collected $200.`); }
     render(); await sleep(delay);
   }
   busy=false;
 }
 function moveTo(p,idx){
-  if(idx<p.pos){ p.money+=200; celebrateHome(p); log(`${p.name} passed Our Home and collects $200.`); }
+  if(idx<p.pos){ p.money+=200; celebrateHome(p); log(`${p.name} passed Our Home and collected $200.`); }
   p.pos=idx;
 }
 function go(p,idx,opts){ moveTo(p,idx); land(opts); return true; }
@@ -339,12 +344,12 @@ async function doRoll(){
   if(S.phase==='jail'){
     if(dbl){
       p.inJail=false; p.jailTurns=0; S.extraRoll=false;
-      log(`${p.name} rolled doubles (${d1}+${d2}) and walks out of jail!`);
+      log(`${p.name} rolled doubles (${d1}+${d2}) and walked out of jail!`);
       await walk(p,sum); land(); return;
     }
     p.jailTurns++;
     if(p.jailTurns>=3){
-      log(`${p.name} rolled ${d1}+${d2}. Third try failed, so ${p.name} pays $50 bail and moves.`);
+      log(`${p.name} rolled ${d1}+${d2}. Third try failed, so ${mid(p)} ${v(p,'pay $50 bail and move','pays $50 bail and moves')}.`);
       p.inJail=false; p.jailTurns=0; S.extraRoll=false;
       charge(p,50,-1);
       await walk(p,sum); land(); return;
@@ -355,7 +360,7 @@ async function doRoll(){
   if(dbl){
     S.doubles++;
     if(S.doubles===3){
-      S.msg=`Three doubles in a row! ${p.name} gets pulled over for speeding. Go to jail!`; log(S.msg);
+      S.msg=`Three doubles in a row! ${p.name} ${v(p,'get','gets')} pulled over for speeding. Go to jail!`; log(S.msg);
       sendToJail(p); finish(); return;
     }
   }
@@ -374,18 +379,18 @@ function land(opts={}){
         if(p.money>=s.price){ S.phase='buy'; S.msg=`${p.name} landed on ${s.name}. Buy it for ${$m(s.price)}?`; update(); return; }
         S.msg=`${p.name} landed on ${s.name} but can’t afford ${$m(s.price)}.`; log(S.msg); break;
       }
-      if(o.owner===S.turn){ S.msg=`${p.name} landed on their own property, ${s.name}.`; break; }
+      if(o.owner===S.turn){ S.msg=`${p.name} landed on ${v(p,'your','their')} own property, ${s.name}.`; break; }
       if(o.mort){ S.msg=`${s.name} is mortgaged, so no rent is due.`; log(S.msg); break; }
       const rent=calcRent(i,opts), ow=S.players[o.owner];
-      S.msg=`${p.name} pays ${$m(rent)} rent to ${ow.name} for ${s.name}.`; log(S.msg);
+      S.msg=`${p.name} ${v(p,'pay','pays')} ${$m(rent)} rent to ${mid(ow)} for ${s.name}.`; log(S.msg);
       charge(p,rent,o.owner); break;
     }
-    case 'tax': S.msg=`${s.name}! ${p.name} pays ${$m(s.amount)}.`; log(S.msg); charge(p,s.amount,-1); break;
+    case 'tax': S.msg=`${s.name}! ${p.name} ${v(p,'pay','pays')} ${$m(s.amount)}.`; log(S.msg); charge(p,s.amount,-1); break;
     case 'chance': case 'chest': drawCard(s.type); return;
-    case 'gotojail': S.msg=`Busted on the Palisades Parkway! ${p.name} goes to jail.`; log(S.msg); sendToJail(p); break;
+    case 'gotojail': S.msg=`Busted on the Palisades Parkway! ${p.name} ${v(p,'go','goes')} to jail.`; log(S.msg); sendToJail(p); break;
     case 'parking': S.msg=`${p.name} stopped in at the Old Village Inn. Relax!`; break;
-    case 'jail': S.msg=`${p.name} is just visiting the jail.`; break;
-    case 'go': S.msg=`${p.name} is back at Our Home.`; break;
+    case 'jail': S.msg=`${p.name} ${v(p,'are','is')} just visiting the jail.`; break;
+    case 'go': S.msg=`${p.name} ${v(p,'are','is')} back at Our Home.`; break;
   }
   finish();
 }
@@ -404,7 +409,7 @@ function drawCard(type){
 function finish(){
   if(S.phase==='over') return;
   const p=cur();
-  if(S.debts.length){ S.phase='debt'; S.msg=`${p.name} owes ${$m(debtTotal())} but only has ${$m(p.money)}. Sell houses or mortgage properties, or declare bankruptcy.`; }
+  if(S.debts.length){ S.phase='debt'; S.msg=`${p.name} ${v(p,'owe','owes')} ${$m(debtTotal())} but only ${v(p,'have','has')} ${$m(p.money)}. Sell houses or mortgage properties, or declare bankruptcy.`; }
   else if(p.inJail||!S.extraRoll) S.phase='end';
   else { S.phase='roll'; S.msg+=' Doubles, so roll again!'; }
   update();
@@ -427,7 +432,7 @@ function payEach(p,amt){ S.players.forEach((o,j)=>{ if(j!==S.turn&&!o.bankrupt) 
 function collectEach(p,amt){ S.players.forEach((o,j)=>{ if(j!==S.turn&&!o.bankrupt){ const a=Math.min(amt,o.money); o.money-=a; p.money+=a; }}); }
 function repairs(p,perHouse,perHotel){
   let t=0; S.own.forEach((o,i)=>{ if(o&&o.owner===S.turn&&o.houses) t+= o.houses===5?perHotel:o.houses*perHouse; });
-  if(t){ log(`${p.name} pays ${$m(t)} for repairs.`); charge(p,t,-1); } else log(`${p.name} has no buildings, so no repairs owed.`);
+  if(t){ log(`${p.name} ${v(p,'pay','pays')} ${$m(t)} for repairs.`); charge(p,t,-1); } else log(`${p.name} ${v(p,'have','has')} no buildings, so no repairs owed.`);
 }
 function payDebts(){
   const p=cur(), t=debtTotal();
@@ -442,7 +447,7 @@ function buy(){
   const p=cur(), i=p.pos, s=SPACES[i];
   p.money-=s.price; S.own[i].owner=S.turn; S.card=null;
   S.msg=`${p.name} bought ${s.name} for ${$m(s.price)}.`; log('🏡 '+S.msg);
-  if(s.group&&ownsGroup(S.turn,s.group)) log(`${p.name} now owns every ${GROUPS[s.group].name} property! Rent doubles and houses can be built.`);
+  if(s.group&&ownsGroup(S.turn,s.group)) log(`${p.name} now ${v(p,'own','owns')} every ${GROUPS[s.group].name} property! Rent doubles and houses can be built.`);
   finish();
   if(!p.ai) celebrateBuy(i,p);
   if(s.group&&ownsGroup(S.turn,s.group)) celebrateGroup(s.group,p);
@@ -474,10 +479,10 @@ function declareBankrupt(){
   if(ci>=0){
     const c=S.players[ci]; c.money+=Math.max(0,p.money); c.jailCards+=p.jailCards;
     S.own.forEach(o=>{ if(o&&o.owner===pi) o.owner=ci; });
-    log(`💥 ${p.name} is bankrupt! ${c.name} takes their cash and properties.`);
+    log(`💥 ${p.name} ${v(p,'are','is')} bankrupt! ${c.name} ${v(c,'take','takes')} ${v(p,'your','their')} cash and properties.`);
   } else {
     S.own.forEach(o=>{ if(o&&o.owner===pi){ o.owner=-1; o.mort=false; }});
-    log(`💥 ${p.name} is bankrupt! Their properties go back to the bank.`);
+    log(`💥 ${p.name} ${v(p,'are','is')} bankrupt! ${v(p,'Your','Their')} properties go back to the bank.`);
   }
   p.money=0; p.bankrupt=true; p.jailCards=0; p.inJail=false; S.debts=[];
   const alive=S.players.map((x,i)=>i).filter(i=>!S.players[i].bankrupt);
@@ -486,7 +491,7 @@ function declareBankrupt(){
 }
 function gameOver(wi){
   S.phase='over'; S.winner=wi;
-  S.msg=`🏆 ${S.players[wi].name} wins Rockland County!`; log(S.msg); update();
+  S.msg=`🏆 ${S.players[wi].name} ${v(S.players[wi],'win','wins')} Rockland County!`; log(S.msg); update();
 }
 function confirmEndGame(){
   if(!S||S.phase==='over') return;
@@ -530,8 +535,8 @@ function aiAsk(i,owner){ // lowest price an AI owner will accept
 function transfer(i,buyer,amt){
   const o=S.own[i], seller=o.owner;
   S.players[buyer].money-=amt; S.players[seller].money+=amt; o.owner=buyer;
-  log(`🤝 ${S.players[buyer].name} bought ${SPACES[i].name} from ${S.players[seller].name} for ${$m(amt)}.`);
-  const g=SPACES[i].group; if(g&&ownsGroup(buyer,g)){ log(`${S.players[buyer].name} now owns every ${GROUPS[g].name} property!`); celebrateGroup(g,S.players[buyer]); }
+  log(`🤝 ${S.players[buyer].name} bought ${SPACES[i].name} from ${mid(S.players[seller])} for ${$m(amt)}.`);
+  const g=SPACES[i].group; if(g&&ownsGroup(buyer,g)){ log(`${S.players[buyer].name} now ${v(S.players[buyer],'own','owns')} every ${GROUPS[g].name} property!`); celebrateGroup(g,S.players[buyer]); }
 }
 function offerDialog(i){
   if(!canTradeNow()||cur().ai) return;
@@ -546,16 +551,16 @@ function sendOffer(i){
   if(amt<1||amt>p.money||!tradeable(i)) return;
   if(owner.ai){
     if(amt>=aiAsk(i,oi)){ transfer(i,buyer,amt); S.msg=`${owner.name} accepted your offer!`; update(); openManage(buyer); }
-    else { log(`${owner.name} turned down ${p.name}’s ${$m(amt)} offer for ${SPACES[i].name}.`); update();
+    else { log(`${owner.name} turned down ${v(p,'your',p.name+'’s')} ${$m(amt)} offer for ${SPACES[i].name}.`); update();
       openModal(`<h2>Offer declined</h2><p>${esc(owner.name)} said no to ${$m(amt)} for ${SPACES[i].name}. Try a higher offer?</p>
       <div class="actions" style="justify-content:flex-end"><button class="btn alt" onclick="closeModal()">Close</button><button class="btn" onclick="offerDialog(${i})">New offer</button></div>`); }
   } else {
-    openModal(`<h2>${owner.token} ${esc(owner.name)}, you have an offer!</h2><p>${esc(p.name)} wants to buy <b>${SPACES[i].name}</b> for <b>${$m(amt)}</b>.</p><p style="opacity:.7">Hand the device to ${esc(owner.name)}.</p>
+    openModal(`<h2>${owner.token} ${isYou(owner)?'You':esc(owner.name)+', you'} have an offer!</h2><p>${isYou(p)?'The player called “You”':esc(p.name)} wants to buy <b>${SPACES[i].name}</b> for <b>${$m(amt)}</b>.</p><p style="opacity:.7">Hand the device to ${isYou(owner)?'the player called “You”':esc(owner.name)}.</p>
     <div class="actions" style="justify-content:flex-end"><button class="btn alt" onclick="declineHuman(${i},${amt})">Decline</button><button class="btn" onclick="acceptHuman(${i},${amt})">Accept</button></div>`);
   }
 }
 function acceptHuman(i,amt){ if(cur().money<amt||!tradeable(i)) return closeModal(); transfer(i,S.turn,amt); closeModal(); update(); }
-function declineHuman(i,amt){ log(`${S.players[S.own[i].owner].name} declined ${cur().name}’s ${$m(amt)} offer for ${SPACES[i].name}.`); closeModal(); update(); }
+function declineHuman(i,amt){ log(`${S.players[S.own[i].owner].name} declined ${v(cur(),'your',cur().name+'’s')} ${$m(amt)} offer for ${SPACES[i].name}.`); closeModal(); update(); }
 function aiTrade(p){
   Object.keys(GROUPS).forEach(g=>{
     const mem=groupMembers(g), mine=mem.filter(j=>S.own[j].owner===S.turn);
@@ -836,7 +841,7 @@ function openManage(pi){
   manageFor=pi;
   const p=S.players[pi], can=myTurnHuman(pi);
   const mine=S.own.map((o,i)=>i).filter(i=>S.own[i]&&S.own[i].owner===pi);
-  let h=`<h2>${p.token} ${esc(p.name)}’s properties</h2><p><b>Cash:</b> ${$m(p.money)} · <b>Net worth:</b> ${$m(netWorth(pi))}${S.phase==='debt'&&pi===S.turn?` · <b style="color:#b42318">Owes ${$m(debtTotal())}</b>`:''}</p>`;
+  let h=`<h2>${p.token} ${esc(whose(p))} properties</h2><p><b>Cash:</b> ${$m(p.money)} · <b>Net worth:</b> ${$m(netWorth(pi))}${S.phase==='debt'&&pi===S.turn?` · <b style="color:#b42318">${v(p,'Owe','Owes')} ${$m(debtTotal())}</b>`:''}</p>`;
   const canOffer=pi!==S.turn&&!cur().ai&&canTradeNow()&&!p.bankrupt;
   if(!can&&!canOffer) h+=`<p style="opacity:.7;font-size:13px">${p.ai?'Computer players manage their own properties.':'You can only build or mortgage during your own turn.'}</p>`;
   if(canOffer) h+=`<p style="opacity:.75;font-size:13px">Want one of these? Tap <b>Make offer</b> (only properties with no houses on their color set).</p>`;
