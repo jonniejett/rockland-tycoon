@@ -82,6 +82,9 @@ table.rent td:last-child{text-align:right;font-weight:700;font-variant-numeric:t
 .prow .nm{flex:1;min-width:120px;font-size:14px}
 .prow .nm small{display:block;opacity:.65}
 .chip{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.askbox{background:#fdf1ee;border:1px solid #b42318;border-radius:10px;padding:12px;font-size:15px}
+.askbox p{margin:4px 0}
+.askbox .actions{margin-top:10px}
 .setup-row{display:flex;gap:6px;align-items:center;margin:6px 0}
 .setup-row input{flex:1;font:inherit;padding:7px;border-radius:7px;border:1px solid #bbb;min-width:0}
 .setup-row select{font:inherit;padding:7px;border-radius:7px;border:1px solid #bbb}
@@ -319,15 +322,16 @@ function startTurn(){
 }
 
 /* ===================== MOVEMENT ===================== */
-async function walk(p,n){
-  busy=true;
+async function walk(p,n){ // resolves to false if the game was replaced mid-move
+  const g=S; busy=true;
   const delay=p.ai?90:130;
   for(let k=0;k<n;k++){
     p.pos=(p.pos+1)%40;
     if(p.pos===0){ p.money+=200; celebrateHome(p); log(`${p.name} passed Our Home and collected $200.`); }
     render(); await sleep(delay);
+    if(S!==g) return false;
   }
-  busy=false;
+  busy=false; return true;
 }
 function moveTo(p,idx){
   if(idx<p.pos){ p.money+=200; celebrateHome(p); log(`${p.name} passed Our Home and collected $200.`); }
@@ -345,14 +349,14 @@ async function doRoll(){
     if(dbl){
       p.inJail=false; p.jailTurns=0; S.extraRoll=false;
       log(`${p.name} rolled doubles (${d1}+${d2}) and walked out of jail!`);
-      await walk(p,sum); land(); return;
+      if(await walk(p,sum)) land(); return;
     }
     p.jailTurns++;
     if(p.jailTurns>=3){
       log(`${p.name} rolled ${d1}+${d2}. Third try failed, so ${mid(p)} ${v(p,'pay $50 bail and move','pays $50 bail and moves')}.`);
       p.inJail=false; p.jailTurns=0; S.extraRoll=false;
       charge(p,50,-1);
-      await walk(p,sum); land(); return;
+      if(await walk(p,sum)) land(); return;
     }
     S.msg=`${p.name} rolled ${d1}+${d2}. No doubles, still in jail.`; log(S.msg);
     S.phase='end'; update(); return;
@@ -366,7 +370,7 @@ async function doRoll(){
   }
   S.extraRoll=dbl;
   log(`${p.name} rolled ${d1} + ${d2} = ${sum}${dbl?' (doubles!)':''}`);
-  await walk(p,sum); land();
+  if(await walk(p,sum)) land();
 }
 
 function land(opts={}){
@@ -880,8 +884,10 @@ function showRules(){
   <p>Tap any space on the board to see its details.</p>
   <div class="actions" style="justify-content:flex-end"><button class="btn" onclick="closeModal()">Got it</button></div>`);
 }
+const unfinished=g=>g&&g.phase!=='over'?g:null;
+const gameInProgress=()=>unfinished(S)||unfinished(loadSaved());
+function keepGame(){ if(unfinished(S)) closeModal(); else continueSaved(); }
 function showSetup(){
-  const saved=loadSaved();
   let rows='';
   for(let i=0;i<4;i++){
     rows+=`<div class="setup-row" id="row${i}"><select id="tk${i}" aria-label="Game piece" style="font-size:20px;padding:4px">${TOKEN_CHOICES.map((t,j)=>`<option value="${t.e}" ${j===i?'selected':''}>${t.e}</option>`).join('')}</select>
@@ -892,13 +898,25 @@ function showSetup(){
   <label>Number of players: <select id="np" onchange="setupRows()"><option>2</option><option>3</option><option selected>4</option></select></label>
   <div style="margin-top:8px">${rows}</div>
   <p style="font-size:12.5px;opacity:.75">Pick a game piece: 🚓 police car, 🚒 fire truck, ⛵ Hudson sailboat, 🦌 deer, 🍎 orchard apple, 🥾 hiking boot, 🚂 Erie train or 🍀 Pearl River shamrock.<br>Set more than one player to Human to pass the device around with friends.</p>
-  <div class="actions" style="justify-content:flex-end">
-    ${saved&&saved.phase!=='over'?`<button class="btn alt" onclick="continueSaved()">Continue saved game</button>`:''}
-    <button class="btn" onclick="startFromSetup()">Start game</button></div>`);
+  <div id="setupact"><div class="actions" style="justify-content:flex-end">
+    ${gameInProgress()?`<button class="btn alt" onclick="keepGame()">${unfinished(S)?'Back to my game':'Continue saved game'}</button>`:''}
+    <button class="btn" onclick="startFromSetup()">Start game</button></div></div>`);
   setupRows();
 }
 function setupRows(){ const n=+document.getElementById('np').value; for(let i=0;i<4;i++) document.getElementById('row'+i).style.display=i<n?'flex':'none'; }
-function startFromSetup(){
+/* Ask before erasing a game that has had at least one move. Choices above stay as they are. */
+function askReplace(g){
+  const a=document.getElementById('setupact');
+  a.innerHTML=`<div class="askbox" role="alert"><b>Erase your game in progress?</b>
+    <p>${g.players.filter(p=>!p.bankrupt).map(p=>`${p.token} ${esc(p.name)} ${$m(p.money)}`).join(' · ')}</p>
+    <p>Starting a new game erases this one for good.</p>
+    <div class="actions" style="justify-content:flex-end"><button class="btn warn" onclick="startFromSetup(true)">Erase and start new</button><button class="btn" onclick="keepGame()">Keep my game</button></div></div>`;
+  a.scrollIntoView({block:'nearest'});
+  a.querySelector('.btn:last-child').focus();
+}
+function startFromSetup(sure){
+  const g=gameInProgress();
+  if(!sure&&g&&g.log.length>1){ askReplace(g); return; }
   const n=+document.getElementById('np').value, cfg=[];
   const used=new Set();
   for(let i=0;i<n;i++){
